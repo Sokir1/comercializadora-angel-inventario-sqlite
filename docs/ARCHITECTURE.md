@@ -36,8 +36,9 @@ se afirma uso comercial ni despliegue en producción.
 | Configuración Gradle | `org.gradle.configuration-cache=true`, JVM args `-Xmx2048m` |
 
 AGP 9.3 admite como mínimo JDK 17, pero el repositorio fija el daemon en Java 25;
-por eso CI configura JDK 25 y no 17/21. El wrapper está versionado sin bit
-ejecutable, así que CI ejecuta `chmod +x gradlew` antes de usarlo.
+por eso CI configura JDK 25 y no 17/21. El wrapper se versiona con bit
+ejecutable (modo 100755); el `chmod +x gradlew` de CI es idempotente y cubre
+checkouts que hayan perdido el permiso.
 
 ### 1.2 Fuera de alcance
 
@@ -53,13 +54,16 @@ ejecutable, así que CI ejecuta `chmod +x gradlew` antes de usarlo.
 | Presentación | `LoginActivity`, `ProtegidaActivity`, `MenuActivity`, `InventarioActivity`, `ProductoActivity`, `CategoriasActivity`, `ProveedoresActivity`, `MovimientosActivity`, `UsuariosActivity`, layouts XML y adapters | Capturar entrada, mostrar listas/formularios, navegar y validar lo inmediato. |
 | Sesión | `SessionManager` sobre `SharedPreferences` (`sesion_bodega`) | Guardar `id_usuario`, username, nombre, `id_rol` y nombre del rol; limpiar al cerrar sesión. |
 | Acceso a datos | `DBHelper extends SQLiteOpenHelper` | DDL, migraciones, consultas, validaciones de negocio, hash de contraseñas y límites transaccionales. |
-| Modelo de dominio | `Categoria`, `Producto`, `Proveedor`, `Rol`, `Usuario` | POJOs con campos públicos; `Producto` y `Proveedor` incluyen utilidades de formato/validación. |
+| Modelo de dominio | `Categoria`, `Producto`, `Proveedor`, `Rol`, `Usuario` e `InventarioDominio` | POJOs con campos públicos; `Producto` y `Proveedor` incluyen utilidades de formato/validación. `InventarioDominio` concentra las reglas puras de unidades, stock, movimientos y SKU, sin dependencias de Android, y es la parte que se verifica en la JVM. |
 | Persistencia | SQLite `BD_EJEMPLO.db` | Tablas, índices, claves foráneas, restricciones y `user_version`. |
 
 **Caveat importante:** no existe una capa `Repository`/`DAO` separada. `DBHelper`
 hace de esquema, repositorio y servicio para las cinco entidades. Las Activities
 lo instancian directamente (`new DBHelper(this)`) y llaman métodos de negocio.
-La separación del diagrama es lógica, no de clases.
+La separación del diagrama es lógica, no de clases. Aun así, las reglas de
+negocio puras —conversión kg/gramos, rango de stock, validación de movimientos y
+normalización de SKU— están extraídas en `InventarioDominio`, que `DBHelper` y
+`Producto` reutilizan y que las pruebas JVM ejercitan sin emulador ni Android SDK.
 
 ```mermaid
 flowchart TB
@@ -92,6 +96,7 @@ flowchart TB
 
     subgraph Domain["Modelo de dominio"]
         Models["Categoria · Producto · Proveedor · Rol · Usuario"]
+        Dom["InventarioDominio<br/>unidades · stock · movimientos · SKU<br/>(reglas puras, sin Android)"]
     end
 
     subgraph Storage["Persistencia"]
@@ -102,6 +107,8 @@ flowchart TB
     Base --> SM
     UI --> Helper
     Helper --> Models
+    Helper --> Dom
+    Models --> Dom
     Helper --> DB
 ```
 
@@ -257,11 +264,12 @@ El stock se guarda en **gramos enteros**, no en kilogramos decimales:
 - `MOVIMIENTO.cantidad`: gramos del movimiento.
 
 La UI trabaja en kilogramos con hasta tres decimales. `DBHelper.gramos(double)`
-valida que el valor sea finito, no negativo, ≤ 1.000.000.000 kg y que
-`kg * 1000` sea prácticamente entero (tolerancia `0.0001`), y luego hace
-`Math.round`. Un valor como `0.0001` kg se rechaza porque no representa gramos
-exactos. La lectura divide por `1000.0` en `SELECT_PRODUCTO`; la presentación
-usa `Producto.formatoKg` (coma decimal, sin ceros sobrantes).
+—que delega en `InventarioDominio.gramos`— valida que el valor sea finito, no
+negativo, ≤ 1.000.000.000 kg y que `kg * 1000` sea prácticamente entero
+(tolerancia `0.0001`), y luego hace `Math.round`. Un valor como `0.0001` kg se
+rechaza porque no representa gramos exactos. La lectura divide por `1000.0` en
+`SELECT_PRODUCTO`; la presentación usa `Producto.formatoKg` (coma decimal, sin
+ceros sobrantes), que a su vez delega en `InventarioDominio.formatoKg`.
 
 Consecuencias:
 
@@ -282,8 +290,10 @@ Consecuencias:
 `DBHelper.registrarMovimiento` es el único camino para modificar el stock de un
 producto existente. Pasos:
 
-1. Convierte `kg` a gramos con `gramos()` y rechaza cantidad 0, tipo distinto de
-   `ENTRADA`/`SALIDA`, motivo vacío o proveedor en una salida.
+1. Convierte `kg` a gramos con `gramos()`; `InventarioDominio.validarMovimiento`
+   rechaza cantidad 0, tipo distinto de `ENTRADA`/`SALIDA`, motivo vacío o
+   proveedor en una salida, y `InventarioDominio.deltaGramos` calcula el signo
+   del `UPDATE`.
 2. Abre una transacción con `db.beginTransaction()`.
 3. Verifica que el usuario siga activo.
 4. Ejecuta un `UPDATE` condicional y atómico:
@@ -457,6 +467,9 @@ Roadmap propuesto, sin comprometer fechas:
 
 - [`DBHelper.java`](../app/src/main/java/com/example/sqlite/DBHelper.java):
   esquema, migraciones y acceso a datos.
+- [`InventarioDominio.java`](../app/src/main/java/com/example/sqlite/InventarioDominio.java):
+  reglas puras de unidades, stock, movimientos y SKU, verificadas por las
+  pruebas JVM de `app/src/test`.
 - [`docs/esquema.sql`](esquema.sql): referencia del esquema v6.
 - [`InventarioDatabaseTest.java`](../app/src/androidTest/java/com/example/sqlite/InventarioDatabaseTest.java):
   pruebas de transacciones, bajas y migraciones.

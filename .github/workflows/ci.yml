@@ -6,8 +6,8 @@
 #   AGP 9.3 acepta mínimo JDK 17, pero usar 25 evita descargar un toolchain
 #   adicional con el plugin foojay configurado en settings.gradle.kts.
 # - compileSdk/targetSdk 37; AGP 9.3 usa Build Tools 36.0.0 por defecto.
-# - El wrapper está versionado sin permiso de ejecución en este repositorio,
-#   por eso se ejecuta `chmod +x gradlew` antes de invocarlo.
+# - El wrapper se versiona con permiso de ejecución (modo 100755); se ejecuta
+#   `chmod +x gradlew` igualmente para tolerar checkouts sin el bit.
 #
 # Las pruebas instrumentadas (connectedDebugAndroidTest) necesitan un emulador
 # o dispositivo y no se ejecutan aquí; sí se ejecutan las pruebas JVM, Lint y

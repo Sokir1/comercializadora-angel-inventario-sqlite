@@ -33,8 +33,8 @@ no lo hagas dentro de un PR funcional: propone la actualización por separado.
 git clone https://github.com/Sokir1/comercializadora-angel-inventario-sqlite.git
 cd comercializadora-angel-inventario-sqlite
 
-# El wrapper está versionado sin bit ejecutable (modo 100644).
-chmod +x gradlew        # Linux/macOS
+# El wrapper se versiona con bit ejecutable (modo 100755); el chmod es idempotente.
+chmod +x gradlew        # Linux/macOS, solo si el clon perdió el permiso
 # En Windows usa gradlew.bat en lugar de ./gradlew
 ```
 

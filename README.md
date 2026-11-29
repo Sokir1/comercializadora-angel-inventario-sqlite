@@ -79,7 +79,7 @@ Requisitos: **Android Studio** compatible con **Android Gradle Plugin 9.3.3**, *
 
 ```bash
 # Linux / macOS
-chmod +x gradlew                     # una vez: el wrapper se versiona sin bit ejecutable
+chmod +x gradlew                     # idempotente: el wrapper se versiona ejecutable (100755)
 export GRADLE_OPTS="-Xmx512m"        # opcional: builds en equipos con poca memoria
 ./gradlew test                        # pruebas JVM, sin emulador
 ./gradlew connectedAndroidTest        # pruebas instrumentadas, requiere emulador o dispositivo
