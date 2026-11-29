@@ -21,8 +21,7 @@ public class Producto {
     }
 
     public static String formatoKg(double v) {
-        if (v == Math.rint(v)) return String.valueOf((long) v);
-        return java.math.BigDecimal.valueOf(v).stripTrailingZeros().toPlainString().replace('.', ',');
+        return InventarioDominio.formatoKg(v);
     }
 
     public static String formatoPrecio(int clp) {
