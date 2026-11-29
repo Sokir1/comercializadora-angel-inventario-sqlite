@@ -504,13 +504,10 @@ public class DBHelper extends SQLiteOpenHelper {
         try(Cursor c=getReadableDatabase().rawQuery(sql,null)) { c.moveToFirst(); return c.getInt(0); }
     }
     public static long gramos(double kg) {
-        if(!Double.isFinite(kg) || kg<0 || kg>1_000_000_000 || Math.abs(kg*1000-Math.rint(kg*1000))>0.0001)
-            throw new IllegalArgumentException("Use kilos positivos con hasta tres decimales (gramos).");
-        return Math.round(kg*1000);
+        return InventarioDominio.gramos(kg);
     }
     private ContentValues valores(Producto p) {
-        if(p.sku==null || p.sku.trim().isEmpty() || p.nombre==null || p.nombre.trim().isEmpty())
-            throw new IllegalArgumentException("SKU y nombre son obligatorios.");
+        InventarioDominio.validarIdentidad(p.sku,p.nombre);
         ContentValues v=new ContentValues();
         v.put("sku_codigo",p.sku.trim()); v.put("nombre",p.nombre.trim());
         v.put("descripcion",p.descripcion==null?"":p.descripcion.trim());
@@ -537,13 +534,11 @@ public class DBHelper extends SQLiteOpenHelper {
     }
     public void registrarMovimiento(long producto,long usuario,Long proveedor,String tipo,double kg,String motivo) {
         long cantidad=gramos(kg);
-        if(cantidad==0 || !("ENTRADA".equals(tipo)||"SALIDA".equals(tipo)) || motivo==null || motivo.trim().isEmpty())
-            throw new IllegalArgumentException("Indique tipo, cantidad mayor a cero y motivo.");
-        if(proveedor!=null && !"ENTRADA".equals(tipo)) throw new IllegalArgumentException("Proveedor solo en entradas.");
+        InventarioDominio.validarMovimiento(tipo,cantidad,motivo,proveedor);
+        long delta=InventarioDominio.deltaGramos(tipo,cantidad);
         SQLiteDatabase db=getWritableDatabase(); db.beginTransaction();
         try {
             if(!usuarioActivo(usuario)) throw new IllegalArgumentException("Usuario inactivo.");
-            long delta="ENTRADA".equals(tipo)?cantidad:-cantidad;
             android.database.sqlite.SQLiteStatement st=db.compileStatement(
                     "UPDATE PRODUCTO SET stock_actual=stock_actual+? WHERE id_producto=? AND activo=1 AND stock_actual+? BETWEEN 0 AND 1000000000000");
             try { st.bindLong(1,delta); st.bindLong(2,producto); st.bindLong(3,delta);
@@ -560,7 +555,7 @@ public class DBHelper extends SQLiteOpenHelper {
         try(Cursor c=getReadableDatabase().rawQuery("SELECT m.fecha,p.sku_codigo,p.nombre,m.tipo,m.cantidad,u.username,m.motivo,COALESCE(v.razon_social,'—') " +
                 "FROM MOVIMIENTO m JOIN PRODUCTO p ON p.id_producto=m.id_producto JOIN USUARIO u ON u.id_usuario=m.id_usuario " +
                 "LEFT JOIN PROVEEDOR v ON v.id_proveedor=m.id_proveedor ORDER BY m.id_movimiento DESC",null)) {
-            while(c.moveToNext()) lista.add(c.getString(3)+" · "+Producto.formatoKg(c.getLong(4)/1000.0)+" kg · "+c.getString(1)+"\n"+
+            while(c.moveToNext()) lista.add(c.getString(3)+" · "+InventarioDominio.formatoGramos(c.getLong(4))+" kg · "+c.getString(1)+"\n"+
                     c.getString(2)+"\n"+c.getString(0)+" · "+c.getString(5)+"\n"+c.getString(6)+" · "+c.getString(7));
         } return lista;
     }
