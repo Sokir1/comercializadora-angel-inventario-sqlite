@@ -1,0 +1,70 @@
+# Integración continua para la app Android.
+#
+# Decisiones alineadas con el repositorio:
+# - Gradle 9.5.0 (wrapper) y AGP 9.3.3.
+# - JDK 25: gradle/gradle-daemon-jvm.properties exige Java 25 para el daemon.
+#   AGP 9.3 acepta mínimo JDK 17, pero usar 25 evita descargar un toolchain
+#   adicional con el plugin foojay configurado en settings.gradle.kts.
+# - compileSdk/targetSdk 37; AGP 9.3 usa Build Tools 36.0.0 por defecto.
+# - El wrapper está versionado sin permiso de ejecución en este repositorio,
+#   por eso se ejecuta `chmod +x gradlew` antes de invocarlo.
+#
+# Las pruebas instrumentadas (connectedDebugAndroidTest) necesitan un emulador
+# o dispositivo y no se ejecutan aquí; sí se ejecutan las pruebas JVM, Lint y
+# la compilación de la APK de depuración.
+
+name: Android CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Tests, Lint y APK debug
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configurar JDK 25 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          # Platform 37 y Build Tools 36.0.0 son los requisitos de AGP 9.3.
+          packages: 'platform-tools platforms;android-37 build-tools;36.0.0'
+
+      - name: Configurar caché de Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Verificar toolchain y wrapper
+        run: |
+          java -version
+          chmod +x gradlew
+          ./gradlew --version
+
+      - name: Pruebas unitarias JVM
+        run: ./gradlew test --stacktrace
+
+      - name: Android Lint
+        run: ./gradlew lint --stacktrace
+
+      - name: Compilar APK de depuración
+        run: ./gradlew assembleDebug --stacktrace
